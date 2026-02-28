@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เข้าสู่ระบบ / ลงทะเบียน - กาญจนาวิทยานุสรณ์</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        :root {
+            --main-blue: #1f8ffd;
+            --dark-blue: #0b5fa6;
+            --bg-gray: #f8f9fa;
+        }
+        
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body { 
+            font-family: 'Sarabun', sans-serif; 
+            display: flex; 
+            min-height: 100vh; 
+            background-color: var(--bg-gray);
+            overflow-x: hidden;
+        }
+
+        /* 🟦 ฝั่งซ้าย: Branding พื้นสีฟ้า (อยู่นิ่งๆ ไม่ขยับ) */
+        .left-panel {
+            flex: 1;
+            background: linear-gradient(135deg, var(--main-blue) 0%, var(--dark-blue) 100%);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .left-panel::before, .left-panel::after {
+            content: ''; position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.05);
+        }
+        .left-panel::before { width: 300px; height: 300px; top: -50px; left: -100px; }
+        .left-panel::after { width: 400px; height: 400px; bottom: -100px; right: -150px; }
+
+        .brand-content { position: relative; z-index: 1; }
+        .logo-placeholder { 
+            width: 120px; height: 120px; background: rgba(255,255,255,0.2); 
+            border-radius: 50%; margin: 0 auto 20px; display: flex; 
+            align-items: center; justify-content: center; font-weight: bold; font-size: 24px; border: 2px solid rgba(255,255,255,0.5);
+        }
+        .left-panel h1 { font-size: 2.2rem; margin-bottom: 10px; font-weight: 700; line-height: 1.3; }
+        .left-panel p { font-size: 1.1rem; opacity: 0.9; font-weight: 300; }
+
+        /* ⬜ ฝั่งขวา: พื้นที่วางฟอร์ม */
+        .right-panel {
+            flex: 1.2;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            background-color: white;
+            position: relative;
+            overflow-y: auto;
+        }
+
+        /* 🌟 พระเอกของเรา: เทคนิค Grid Stacking ซ้อนฟอร์มไว้ที่เดียวกัน */
+        .form-wrapper {
+            width: 100%; 
+            max-width: 550px;
+            display: grid; /* ใช้ Grid เพื่อให้ฟอร์มซ้อนทับกันได้พอดี */
+        }
+
+        /* ตั้งค่าเริ่มต้นให้ฟอร์มล่องหนและถูกดันไปทางขวานิดนึง */
+        .form-view {
+            grid-area: 1 / 1; /* วางให้อยู่ตำแหน่งเดียวกันเป๊ะ */
+            opacity: 0;
+            pointer-events: none; /* กดไม่ได้ตอนซ่อน */
+            transform: translateX(30px); /* เลื่อนไปขวานิดนึงเตรียมสไลด์ */
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1); /* แอนิเมชันความนุ่มนวลสูง */
+        }
+
+        /* เมื่อฟอร์มถูกเรียกใช้ (Active) ให้โชว์และสไลด์เข้าที่ */
+        .form-view.active {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateX(0);
+            z-index: 2;
+        }
+
+        /* ตกแต่งฟอร์มทั่วไป */
+        .form-header { margin-bottom: 30px; text-align: center; }
+        .form-header h2 { color: #333; font-size: 2rem; font-weight: 700; margin-bottom: 5px; }
+        .form-header p { color: #666; font-size: 0.95rem; }
+
+        .grid-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .form-group { margin-bottom: 18px; text-align: left; }
+        
+        label { display: block; margin-bottom: 6px; font-weight: 500; color: #444; font-size: 0.95rem; }
+        input, select { 
+            width: 100%; padding: 12px 15px; border: 1.5px solid #e0e0e0; 
+            border-radius: 8px; font-family: 'Sarabun', sans-serif; font-size: 15px; 
+            transition: all 0.3s ease; background-color: #fdfdfd;
+        }
+        input:focus, select:focus { outline: none; border-color: var(--main-blue); background-color: #fff; box-shadow: 0 0 0 3px rgba(31,143,253,0.1); }
+        .hint { font-size: 12px; color: #888; margin-top: 5px; display: block; }
+
+        /* PDPA */
+        .pdpa-box {
+            background-color: rgba(31,143,253,0.05); border: 1px solid rgba(31,143,253,0.2);
+            padding: 15px; border-radius: 8px; margin: 20px 0;
+            display: flex; align-items: flex-start; gap: 10px; text-align: left;
+        }
+        .pdpa-box input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; cursor: pointer; accent-color: var(--main-blue); }
+        .pdpa-box label { font-size: 13px; color: #555; line-height: 1.5; margin: 0; cursor: pointer; }
+
+        button.btn-primary { 
+            width: 100%; padding: 14px; border: none; border-radius: 8px; 
+            font-family: 'Sarabun', sans-serif; font-size: 16px; font-weight: 700; 
+            cursor: pointer; transition: 0.2s; background-color: var(--main-blue); color: white;
+            box-shadow: 0 4px 12px rgba(31,143,253,0.3); margin-top: 10px;
+        }
+        button.btn-primary:hover { background-color: var(--dark-blue); transform: translateY(-2px); }
+        button.btn-primary:active { transform: translateY(0); }
+        button.btn-primary:disabled { background-color: #ccc; box-shadow: none; cursor: not-allowed; transform: none; }
+
+        .switch-link { text-align: center; margin-top: 25px; font-size: 14.5px; color: #666; }
+        .switch-link a { color: var(--main-blue); text-decoration: none; font-weight: 700; transition: 0.2s; cursor: pointer; }
+        .switch-link a:hover { text-decoration: underline; color: var(--dark-blue); }
+
+        /* มือถือ */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            .left-panel { padding: 40px 20px; flex: none; }
+            .right-panel { padding: 30px 20px; align-items: flex-start; }
+            .grid-row { grid-template-columns: 1fr; gap: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="left-panel">
+        <div class="brand-content">
+            <div class="logo-placeholder">LOGO</div>
+            <h1>ระบบรับสมัครนักเรียน<br>โรงเรียนกาญจนาวิทยานุสรณ์</h1>
+            <p id="brand-desc">กรอกเลขประจำตัวประชาชนและรหัสผ่าน<br>เพื่อดำเนินการในระบบรับสมัคร</p>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="form-wrapper">
+            
+            <div id="view-login" class="form-view active">
+                <div class="form-header">
+                    <h2>ยินดีต้อนรับ</h2>
+                    <p>เข้าสู่ระบบสำหรับผู้สมัครเรียน</p>
+                </div>
+                <form id="loginForm">
+                    <div class="form-group" style="max-width: 420px; margin: 0 auto 20px;">
+                        <label>เลขประจำตัวประชาชน 13 หลัก</label>
+                        <input type="text" id="cid_login" maxlength="13" placeholder="ระบุเลข 13 หลัก" required oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                    </div>
+                    <div class="form-group" style="max-width: 420px; margin: 0 auto 20px;">
+                        <label>รหัสผ่าน</label>
+                        <input type="password" id="pass_login" placeholder="••••••••" required>
+                    </div>
+                    <div style="max-width: 420px; margin: 0 auto;">
+                        <button type="submit" id="loginBtn" class="btn-primary">เข้าสู่ระบบ</button>
+                    </div>
+                </form>
+                <div class="switch-link">
+                    ยังไม่มีบัญชีผู้ใช้งาน? <a onclick="toggleView('register')">สมัครบัญชีใหม่ที่นี่</a>
+                </div>
+            </div>
+
+            <div id="view-register" class="form-view">
+                <div class="form-header">
+                    <h2>สร้างบัญชีใหม่</h2>
+                    <p>กรุณากรอกข้อมูลเพื่อเริ่มต้นการสมัครเรียน</p>
+                </div>
+                <form id="regForm">
+                    <div class="form-group">
+                        <label>เลขประจำตัวประชาชน 13 หลัก <span style="color:red;">*</span></label>
+                        <input type="text" id="cid_reg" maxlength="13" placeholder="ใช้เป็น Username ในการเข้าสู่ระบบ" required oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                    </div>
+                    <div class="grid-row">
+                        <div class="form-group">
+                            <label>คำนำหน้าชื่อ <span style="color:red;">*</span></label>
+                            <select id="prefix_reg" required>
+                                <option value="">เลือกคำนำหน้า</option>
+                                <option value="เด็กชาย">เด็กชาย</option>
+                                <option value="เด็กหญิง">เด็กหญิง</option>
+                                <option value="นาย">นาย</option>
+                                <option value="นางสาว">นางสาว</option>
+                            </select>
+                        </div>
+                        <div class="form-group"></div>
+                    </div>
+                    <div class="grid-row">
+                        <div class="form-group">
+                            <label>ชื่อจริง (ภาษาไทย) <span style="color:red;">*</span></label>
+                            <input type="text" id="fName_reg" placeholder="ไม่ต้องระบุคำนำหน้า" required>
+                        </div>
+                        <div class="form-group">
+                            <label>นามสกุล (ภาษาไทย) <span style="color:red;">*</span></label>
+                            <input type="text" id="lName_reg" placeholder="นามสกุล" required>
+                        </div>
+                    </div>
+                    <div class="grid-row">
+                        <div class="form-group">
+                            <label>เบอร์โทรศัพท์มือถือ <span style="color:red;">*</span></label>
+                            <input type="text" id="phone_reg" maxlength="10" placeholder="0xxxxxxxxx" required oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                        </div>
+                        <div class="form-group">
+                            <label>อีเมล (E-mail)</label>
+                            <input type="email" id="email_reg" placeholder="example@email.com">
+                            <span class="hint">ไม่บังคับ (ใช้สำหรับรีเซ็ตรหัสผ่าน)</span>
+                        </div>
+                    </div>
+                    <div class="grid-row">
+                        <div class="form-group">
+                            <label>ตั้งรหัสผ่าน <span style="color:red;">*</span></label>
+                            <input type="password" id="pass_reg" placeholder="••••••••" required>
+                            <span class="hint">ต้องมีความยาวอย่างน้อย 8 ตัวอักษร</span>
+                        </div>
+                        <div class="form-group">
+                            <label>ยืนยันรหัสผ่าน <span style="color:red;">*</span></label>
+                            <input type="password" id="confirmPass_reg" placeholder="••••••••" required>
+                        </div>
+                    </div>
+                    <div class="pdpa-box">
+                        <input type="checkbox" id="consent_reg" required>
+                        <label for="consent_reg"><b>นโยบายคุ้มครองข้อมูล (PDPA)</b><br>ข้าพเจ้ายินยอมให้ทางโรงเรียนเก็บรวบรวมข้อมูลส่วนบุคคลเพื่อใช้ในการรับสมัครเรียน</label>
+                    </div>
+                    <button type="submit" id="regBtn" class="btn-primary">สร้างบัญชีผู้ใช้งาน</button>
+                </form>
+                <div class="switch-link">
+                    มีบัญชีอยู่แล้วใช่ไหม? <a onclick="toggleView('login')">กลับไปเข้าสู่ระบบ</a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // ----------------------------------------------------
+        // ส่วนที่ 1: ระบบสลับหน้า (UI Transition)
+        // ----------------------------------------------------
+        function toggleView(viewName) {
+            const loginView = document.getElementById('view-login');
+            const registerView = document.getElementById('view-register');
+            const brandDesc = document.getElementById('brand-desc');
+
+            if(viewName === 'register') {
+                loginView.classList.remove('active');
+                registerView.classList.add('active');
+                brandDesc.innerHTML = "กรอกข้อมูลเบื้องต้นเพื่อสร้างบัญชีผู้ใช้งาน<br>และเข้าสู่ระบบกรอกใบสมัครฉบับเต็ม";
+            } else {
+                registerView.classList.remove('active');
+                loginView.classList.add('active');
+                brandDesc.innerHTML = "กรอกเลขประจำตัวประชาชนและรหัสผ่าน<br>เพื่อดำเนินการในระบบรับสมัคร";
+            }
+            // เลื่อนจอกลับไปด้านบนสุดเวลาสลับหน้า (เผื่อมือถือ)
+            document.querySelector('.right-panel').scrollTop = 0;
+        }
+
+        // ----------------------------------------------------
+        // ส่วนที่ 2: ระบบจัดการฐานข้อมูล Supabase
+        // ----------------------------------------------------
+        const SUPABASE_URL = 'https://pehcsvahuounbxgqxbrt.supabase.co'; 
+        const SUPABASE_KEY = 'sb_publishable_at6z6lMA5mhi7XpdGPjglQ_18mLDuPZ';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // --- โค้ดสำหรับ "เข้าสู่ระบบ" ---
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const cid = document.getElementById('cid_login').value;
+            const pass = document.getElementById('pass_login').value;
+
+            if (cid.length !== 13) return alert("กรุณากรอกเลขประจำตัวประชาชน 13 หลัก");
+
+            const btn = document.getElementById('loginBtn');
+            btn.innerText = "กำลังตรวจสอบ...";
+            btn.disabled = true;
+
+            const authEmail = `${cid}@kjn.ac.th`; // แปลงเลขบัตรเป็นเมล
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email: authEmail, password: pass });
+
+            if (error) {
+                alert("เข้าสู่ระบบไม่สำเร็จ: เลขประจำตัวประชาชนหรือรหัสผ่านไม่ถูกต้อง");
+                btn.innerText = "เข้าสู่ระบบ";
+                btn.disabled = false;
+            } else {
+                window.location.href = 'index.html'; // ล็อกอินผ่านไปหน้า Dashboard
+            }
+        });
+
+        // --- โค้ดสำหรับ "ลงทะเบียน" ---
+        document.getElementById('regForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const cid = document.getElementById('cid_reg').value;
+            const pass = document.getElementById('pass_reg').value;
+            const confirmPass = document.getElementById('confirmPass_reg').value;
+            
+            if (cid.length !== 13) return alert("กรุณากรอกเลข 13 หลัก");
+            if (pass.length < 8) return alert("รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร");
+            if (pass !== confirmPass) return alert("รหัสผ่านไม่ตรงกัน");
+
+            const btn = document.getElementById('regBtn');
+            btn.innerText = "กำลังสร้างบัญชี...";
+            btn.disabled = true;
+
+            const authEmail = `${cid}@kjn.ac.th`; 
+
+            // สมัคร Auth
+            const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+                email: authEmail, password: pass
+            });
+
+            if (authError) {
+                // เปลี่ยนให้ระบบโชว์ Error จริงๆ ที่ Supabase ส่งมา
+                alert("เกิดข้อผิดพลาดจากระบบ: " + authError.message); 
+                btn.innerText = "สร้างบัญชีผู้ใช้งาน";
+                btn.disabled = false;
+                return;
+            }
+
+            // บันทึกตาราง admissions
+            await supabaseClient.from('admissions').insert([{
+                cid: cid,
+                prefix: document.getElementById('prefix_reg').value,
+                first_name: document.getElementById('fName_reg').value,
+                last_name: document.getElementById('lName_reg').value,
+                phone: document.getElementById('phone_reg').value,
+                email: document.getElementById('email_reg').value || null
+            }]);
+
+            alert("สร้างบัญชีสำเร็จ! ระบบจะพาท่านเข้าสู่ระบบครับ");
+            window.location.href = 'index.html'; 
+        });
+    </script>
+</body>
+</html>

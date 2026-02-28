@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบรับสมัครนักเรียน - กาญจนาวิทยานุสรณ์</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        :root {
+            --main-blue: #1f8ffd; --dark-blue: #0b5fa6; --bg-gray: #f4f7f9;
+            --sidebar-bg: #ffffff; --text-dark: #2c3e50; --text-muted: #7f8c8d;
+            --success: #27ae60; --warning: #f39c12; --danger: #e74c3c; --border-color: #eaeaea;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Sarabun', sans-serif; background-color: var(--bg-gray); color: var(--text-dark); display: flex; min-height: 100vh; overflow-x: hidden; }
+
+        /* ---------------------------------
+           1. Sidebar (เมนูด้านซ้าย)
+        --------------------------------- */
+        .sidebar { width: 280px; background-color: var(--sidebar-bg); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; height: 100vh; overflow-y: auto; z-index: 100; transition: transform 0.3s ease; }
+        .sidebar-header { padding: 20px; text-align: center; border-bottom: 1px solid var(--border-color); background: linear-gradient(135deg, var(--main-blue) 0%, var(--dark-blue) 100%); color: white; position: sticky; top: 0; z-index: 2; }
+        .sidebar-header h3 { font-size: 1.2rem; margin-top: 10px; }
+        .menu-category { font-size: 0.8rem; font-weight: 700; color: #bdc3c7; text-transform: uppercase; padding: 20px 20px 5px 20px; letter-spacing: 0.5px; }
+        .menu-item { display: flex; align-items: center; padding: 12px 20px; color: var(--text-dark); text-decoration: none; font-size: 0.95rem; font-weight: 500; transition: 0.2s; position: relative; cursor: pointer; }
+        .menu-item:hover { background-color: rgba(31,143,253,0.05); color: var(--main-blue); }
+        .menu-item.active { background-color: rgba(31,143,253,0.1); color: var(--main-blue); border-right: 4px solid var(--main-blue); font-weight: 700; }
+        .menu-item i.main-icon { width: 30px; font-size: 1.1rem; text-align: center; margin-right: 10px; }
+        
+        .status-icon { position: absolute; right: 20px; font-size: 0.9rem; }
+        .menu-item.locked { color: #bdc3c7; cursor: not-allowed; }
+        .menu-item.locked i.main-icon { color: #bdc3c7; }
+        .menu-item.locked:hover { background-color: transparent; }
+        .menu-item.completed .status-icon { color: var(--success); }
+        .menu-item.locked .status-icon { color: #bdc3c7; }
+
+        /* ---------------------------------
+           2. Main Content (พื้นที่หลักขวามือ)
+        --------------------------------- */
+        .main-wrapper { flex: 1; margin-left: 280px; display: flex; flex-direction: column; width: calc(100% - 280px); }
+        .top-navbar { background: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 90; }
+        .nav-user { display: flex; align-items: center; gap: 15px; font-weight: 500; }
+        .nav-user i { font-size: 1.5rem; color: var(--main-blue); }
+        .toggle-btn { display: none; font-size: 1.5rem; cursor: pointer; color: var(--dark-blue); }
+        .content { padding: 30px; max-width: 1200px; margin: 0 auto; width: 100%; }
+
+        .card { background: white; border-radius: 12px; padding: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); border: 1px solid var(--border-color); margin-bottom: 25px; }
+        .section-title { font-size: 1.1rem; color: var(--dark-blue); font-weight: 700; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #f0f0f0; padding-bottom: 12px; }
+        
+        .hero-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        .profile-info h2 { font-size: 1.6rem; color: var(--dark-blue); margin-bottom: 5px; }
+        .progress-wrapper { background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #eee; margin-top: 15px; }
+        .progress-bar-bg { background: #e9ecef; height: 8px; border-radius: 10px; margin: 10px 0; overflow: hidden;}
+        .progress-bar-fill { background: var(--main-blue); height: 100%; width: 20%; border-radius: 10px; transition: width 0.8s ease; }
+        
+        .alert-box { border-left: 4px solid var(--warning); padding: 20px; border-radius: 8px; height: 100%; }
+        .alert-box.warning { background: #fffcf5; border-color: var(--warning); }
+        .alert-box.success { background: #f0fdf4; border-color: var(--success); }
+        .alert-box h4 { margin-bottom: 8px; }
+        .alert-box.warning h4 { color: #b9770e; }
+        .alert-box.success h4 { color: #166534; }
+
+        /* ---------------------------------
+           3. Stepper (เส้นทางสมัคร)
+        --------------------------------- */
+        .stepper { display: flex; justify-content: space-between; position: relative; padding: 10px 0; }
+        .stepper::before { content: ''; position: absolute; top: 30px; left: 5%; width: 90%; height: 2px; background: #e0e0e0; z-index: 1; }
+        .step-item { position: relative; z-index: 2; text-align: center; flex: 1; }
+        .step-circle { width: 45px; height: 45px; border-radius: 50%; background: #fff; border: 2px solid #e0e0e0; color: #a0a0a0; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 1.1rem; transition: all 0.3s; }
+        .step-item.completed .step-circle { background: var(--success); border-color: var(--success); color: white; }
+        .step-item.active .step-circle { background: var(--main-blue); border-color: var(--main-blue); color: white; box-shadow: 0 0 0 4px rgba(31,143,253,0.2); }
+        .step-label { font-size: 0.9rem; color: var(--text-muted); font-weight: 500; }
+        .step-item.active .step-label { color: var(--main-blue); font-weight: 700; }
+        .step-item.completed .step-label { color: var(--success); }
+
+        /* ---------------------------------
+           4. Menu Grid
+        --------------------------------- */
+        .menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .menu-card { background: white; border: 1px solid #eaeaea; border-radius: 12px; padding: 25px; display: flex; align-items: flex-start; gap: 20px; cursor: pointer; transition: all 0.3s ease; text-decoration: none; color: inherit; position: relative; overflow: hidden;}
+        .menu-card:hover { transform: translateY(-4px); box-shadow: 0 10px 20px rgba(31,143,253,0.1); border-color: var(--main-blue); }
+        .menu-card.locked { opacity: 0.7; cursor: not-allowed; }
+        .menu-card.locked:hover { transform: none; box-shadow: none; border-color: #eaeaea; }
+        .menu-icon { width: 50px; height: 50px; border-radius: 12px; background: rgba(31,143,253,0.1); color: var(--main-blue); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; flex-shrink: 0; }
+        .menu-card.locked .menu-icon { background: #f0f0f0; color: #a0a0a0; }
+        
+        .btn-action { margin-top:10px; padding:8px 15px; border:none; background:var(--main-blue); color:white; border-radius:5px; cursor:pointer; font-family:'Sarabun'; font-weight: 700; text-decoration: none; display: inline-block;}
+        .btn-action:hover { background: var(--dark-blue); }
+
+        /* ---------------------------------
+           5. Custom Popup Modal
+        --------------------------------- */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: center; z-index: 9999; opacity: 0; visibility: hidden; transition: all 0.3s ease; }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal-box { background: white; width: 90%; max-width: 400px; border-radius: 16px; padding: 30px; text-align: center; box-shadow: 0 15px 30px rgba(0,0,0,0.15); transform: translateY(20px) scale(0.95); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .modal-overlay.active .modal-box { transform: translateY(0) scale(1); }
+        .modal-icon { width: 70px; height: 70px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 35px; margin: 0 auto 20px auto; }
+        .modal-warning .modal-icon { background: rgba(243, 156, 18, 0.1); color: var(--warning); }
+        .modal-success .modal-icon { background: rgba(39, 174, 96, 0.1); color: var(--success); }
+        .modal-info .modal-icon { background: rgba(31, 143, 253, 0.1); color: var(--main-blue); }
+        .modal-title { font-size: 1.3rem; font-weight: 700; color: var(--text-dark); margin-bottom: 10px; }
+        .modal-text { font-size: 0.95rem; color: var(--text-muted); margin-bottom: 25px; line-height: 1.5; }
+        .modal-btn { background: var(--main-blue); color: white; border: none; padding: 12px 25px; border-radius: 8px; font-family: 'Sarabun'; font-size: 1rem; font-weight: 700; cursor: pointer; width: 100%; transition: 0.2s; }
+
+        @media (max-width: 900px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.show { transform: translateX(0); box-shadow: 5px 0 15px rgba(0,0,0,0.1); }
+            .main-wrapper { margin-left: 0; width: 100%; }
+            .toggle-btn { display: block; }
+            .hero-grid { grid-template-columns: 1fr; }
+            .stepper { flex-direction: column; gap: 20px; }
+            .stepper::before { display: none; }
+            .step-item { display: flex; align-items: center; text-align: left; gap: 15px; }
+            .step-circle { margin: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="modal-overlay" id="customModal">
+        <div class="modal-box" id="modalBox">
+            <div class="modal-icon" id="modalIcon"><i class="fa-solid fa-bell"></i></div>
+            <h3 class="modal-title" id="modalTitle">แจ้งเตือน</h3>
+            <p class="modal-text" id="modalText">ข้อความ</p>
+            <button class="modal-btn" onclick="closeModal()">ตกลง</button>
+        </div>
+    </div>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <i class="fa-solid fa-graduation-cap fa-2x"></i>
+            <h3>กาญจนาวิทยานุสรณ์</h3>
+        </div>
+
+        <div class="menu-category">1. หมวดเมนูหลัก</div>
+        <a href="index.html" class="menu-item active"><i class="fa-solid fa-house main-icon"></i> หน้าแรก (Dashboard)</a>
+        <a onclick="appModal('info', 'ประกาศ', 'ไม่มีประกาศใหม่ในขณะนี้')" class="menu-item"><i class="fa-solid fa-bullhorn main-icon"></i> ประกาศและข่าวสาร</a>
+
+        <div class="menu-category">2. หมวดการสมัครเรียน</div>
+        <a href="application-form.html" class="menu-item" id="nav-profile">
+            <i class="fa-solid fa-user-pen main-icon"></i> ประวัติส่วนตัว <i class="fa-solid fa-pen status-icon" id="icon-profile"></i>
+        </a>
+        <a onclick="checkLock('campus')" class="menu-item locked" id="nav-campus">
+            <i class="fa-solid fa-school main-icon"></i> เลือกวิทยาเขต <i class="fa-solid fa-lock status-icon" id="icon-campus"></i>
+        </a>
+        <a onclick="checkLock('document')" class="menu-item locked" id="nav-document">
+            <i class="fa-solid fa-file-arrow-up main-icon"></i> เอกสารประกอบ <i class="fa-solid fa-lock status-icon" id="icon-document"></i>
+        </a>
+
+        <div class="menu-category">5. ระบบและช่วยเหลือ</div>
+        <a onclick="logout()" class="menu-item"><i class="fa-solid fa-right-from-bracket main-icon" style="color:var(--danger);"></i> ออกจากระบบ</a>
+    </aside>
+
+    <div class="main-wrapper">
+        <div class="top-navbar">
+            <i class="fa-solid fa-bars toggle-btn" onclick="toggleSidebar()"></i>
+            <div class="nav-user">
+                <i class="fa-solid fa-circle-user"></i>
+                <span id="nav-user-name">กำลังโหลด...</span>
+            </div>
+        </div>
+
+        <div class="content" id="main-dashboard" style="display: none;">
+            
+            <div class="hero-grid">
+                <div class="card">
+                    <div class="profile-info">
+                        <h2>ยินดีต้อนรับสู่ระบบ</h2>
+                        <p><i class="fa-regular fa-id-card"></i> เลขประจำตัวประชาชน: <strong id="dispCid">-------------</strong></p>
+                    </div>
+                    
+                    <div class="progress-wrapper">
+                        <div style="display:flex; justify-content:space-between; font-weight:700; font-size:0.9rem;">
+                            <span id="progress-text">ความสมบูรณ์ของการสมัคร</span>
+                            <span id="progress-percent" style="color: var(--main-blue);">20%</span>
+                        </div>
+                        <div class="progress-bar-bg">
+                            <div class="progress-bar-fill" id="progress-bar" style="width: 20%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="padding: 0; border: none; box-shadow: none;">
+                    <div class="alert-box warning" id="action-alert">
+                        <h4><i class="fa-solid fa-triangle-exclamation"></i> สิ่งที่ต้องทำด่วน</h4>
+                        <p id="action-desc">กรุณากรอกประวัติส่วนตัวให้ครบถ้วน เพื่อดำเนินการในขั้นตอนถัดไป</p>
+                        <a href="application-form.html" class="btn-action" id="action-btn">ไปกรอกประวัติส่วนตัว</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="section-title"><i class="fa-solid fa-route"></i> สถานะการสมัครของคุณ</div>
+                <div class="stepper">
+                    <div class="step-item completed" id="step-1">
+                        <div class="step-circle"><i class="fa-solid fa-check"></i></div>
+                        <div class="step-label">ลงทะเบียน</div>
+                    </div>
+                    <div class="step-item active" id="step-2">
+                        <div class="step-circle"><i class="fa-solid fa-pen"></i></div>
+                        <div class="step-label">กรอกประวัติ</div>
+                    </div>
+                    <div class="step-item" id="step-3">
+                        <div class="step-circle"><i class="fa-solid fa-school"></i></div>
+                        <div class="step-label">เลือกวิทยาเขต</div>
+                    </div>
+                    <div class="step-item" id="step-4">
+                        <div class="step-circle"><i class="fa-solid fa-file-arrow-up"></i></div>
+                        <div class="step-label">ส่งเอกสาร</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-title" style="border: none; margin-top: 35px; margin-bottom: 15px;">
+                <i class="fa-solid fa-border-all"></i> เมนูจัดการการสมัคร
+            </div>
+            
+            <div class="menu-grid">
+                <a href="application-form.html" class="menu-card" id="card-profile">
+                    <div class="menu-icon"><i class="fa-solid fa-address-card"></i></div>
+                    <div class="menu-content">
+                        <h4>จัดการประวัติส่วนตัว</h4>
+                        <p>กรอกข้อมูลที่อยู่ ครอบครัว และโรงเรียนเดิม</p>
+                    </div>
+                </a>
+
+                <a onclick="checkLock('campus')" class="menu-card locked" id="card-campus">
+                    <div class="menu-icon"><i class="fa-solid fa-building-columns"></i></div>
+                    <div class="menu-content">
+                        <h4>เลือกวิทยาเขตและแผน</h4>
+                        <p>จัดอันดับวิทยาเขตและเลือกสายการเรียน <span style="color:var(--warning); font-size: 0.8rem;" id="lock-text-campus"><i class="fa-solid fa-lock"></i> (ล็อก)</span></p>
+                    </div>
+                </a>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // 1. ระบบ Custom Modal
+        function appModal(type, title, message) {
+            const overlay = document.getElementById('customModal');
+            const box = document.getElementById('modalBox');
+            const icon = document.getElementById('modalIcon');
+            
+            box.className = 'modal-box'; 
+            document.getElementById('modalTitle').innerHTML = title;
+            document.getElementById('modalText').innerHTML = message;
+
+            if (type === 'warning') { box.classList.add('modal-warning'); icon.innerHTML = '<i class="fa-solid fa-lock"></i>'; } 
+            else if (type === 'success') { box.classList.add('modal-success'); icon.innerHTML = '<i class="fa-solid fa-circle-check"></i>'; } 
+            else { box.classList.add('modal-info'); icon.innerHTML = '<i class="fa-solid fa-circle-info"></i>'; }
+
+            overlay.classList.add('active');
+        }
+
+        function closeModal() { document.getElementById('customModal').classList.remove('active'); }
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('show'); }
+
+        // 2. ตัวแปรเก็บสถานะผู้สมัคร
+        let userStatus = 'pending_info'; // ค่าเริ่มต้น
+
+        function checkLock(menu) {
+            if (userStatus === 'pending_info') {
+                appModal('warning', 'เมนูถูกล็อก', 'กรุณากรอกประวัติส่วนตัวให้ครบ 100% ก่อนครับ');
+            } else if (menu === 'document' && userStatus === 'profile_completed') {
+                appModal('warning', 'เมนูถูกล็อก', 'กรุณาเลือกวิทยาเขตให้เสร็จสิ้นก่อนครับ');
+            } else if (menu === 'campus' && userStatus === 'profile_completed') {
+                // ถ้าปลดล็อกแล้ว ให้ไปหน้าเลือกวิทยาเขต (เดี๋ยวเราสร้างหน้านี้ทีหลัง)
+                appModal('info', 'กำลังพัฒนา', 'เตรียมพบกับหน้าระบบเลือกวิทยาเขตและสายการเรียน เร็วๆ นี้!');
+            }
+        }
+
+        // 3. ระบบเชื่อมต่อฐานข้อมูล Supabase
+        const SUPABASE_URL = 'https://pehcsvahuounbxgqxbrt.supabase.co'; 
+        const SUPABASE_KEY = 'sb_publishable_at6z6lMA5mhi7XpdGPjglQ_18mLDuPZ';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function loadDashboard() {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (!session) return window.location.href = 'auth.html'; 
+
+            const userCid = session.user.email.split('@')[0]; 
+
+            const { data: profile } = await supabaseClient
+                .from('admissions')
+                .select('*')
+                .eq('cid', userCid)
+                .single(); 
+
+            if (profile) {
+                // อัปเดตข้อมูลส่วนตัวบน UI
+                document.getElementById('nav-user-name').innerText = `${profile.prefix}${profile.first_name} ${profile.last_name}`;
+                document.getElementById('dispCid').innerText = profile.cid.replace(/(\d{1})(\d{4})(\d{5})(\d{2})(\d{1})/, "$1-$2-$3-$4-$5");
+                
+                // 🌟 หัวใจสำคัญ: อัปเดต UI ตาม "สถานะ (status)" 🌟
+                userStatus = profile.status || 'pending_info';
+                updateDashboardUI(userStatus);
+
+                document.getElementById('main-dashboard').style.display = 'block';
+            }
+        }
+
+        // ฟังก์ชันเปลี่ยนหน้าตา Dashboard ตามสถานะเด็ก
+        function updateDashboardUI(status) {
+            if (status === 'profile_completed') {
+                // --- ถ้านักเรียนกรอกประวัติเสร็จแล้ว (ส่งข้อมูลจากหน้า application-form.html มา) ---
+                
+                // 1. อัปเดต Progress Bar
+                document.getElementById('progress-percent').innerText = '40%';
+                document.getElementById('progress-bar').style.width = '40%';
+                
+                // 2. เปลี่ยนกล่อง Action Required ให้เป็นสีเขียว (หรือชี้เป้าไปงานต่อไป)
+                const alertBox = document.getElementById('action-alert');
+                alertBox.className = 'alert-box success';
+                alertBox.innerHTML = `
+                    <h4><i class="fa-solid fa-circle-check"></i> ประวัติส่วนตัวสมบูรณ์</h4>
+                    <p>ลำดับต่อไป กรุณาเลือกวิทยาเขตและสายการเรียนที่คุณต้องการสมัครครับ</p>
+                    <a href="#" class="btn-action" style="background:var(--success);" onclick="checkLock('campus')">เลือกวิทยาเขตทันที</a>
+                `;
+
+                // 3. ปลดล็อกเมนู "เลือกวิทยาเขต"
+                document.getElementById('nav-campus').classList.remove('locked');
+                document.getElementById('icon-campus').className = 'fa-solid fa-arrow-right status-icon';
+                
+                document.getElementById('card-campus').classList.remove('locked');
+                document.getElementById('card-campus').setAttribute('onclick', "appModal('info', 'กำลังพัฒนา', 'เตรียมพบกับหน้าเลือกวิทยาเขตเร็วๆ นี้')");
+                document.getElementById('lock-text-campus').style.display = 'none';
+
+                // 4. เปลี่ยนสถานะ Stepper
+                document.getElementById('step-2').className = 'step-item completed';
+                document.getElementById('step-2').querySelector('.step-circle').innerHTML = '<i class="fa-solid fa-check"></i>';
+                document.getElementById('step-3').className = 'step-item active';
+
+                // 5. อัปเดตเมนูประวัติส่วนตัว (ทำเสร็จแล้ว)
+                document.getElementById('icon-profile').className = 'fa-solid fa-check status-icon';
+                document.getElementById('nav-profile').classList.add('completed');
+            }
+            // ถ้าสถานะเป็น pending_info (ยังไม่กรอก) จะใช้ค่าเริ่มต้นตาม CSS ที่เขียนไว้ใน HTML ครับ
+        }
+
+        loadDashboard();
+
+        async function logout() {
+            appModal('info', 'ออกจากระบบ', '<i class="fa-solid fa-spinner fa-spin"></i> กำลังออกจากระบบรับสมัคร...');
+            setTimeout(async () => {
+                await supabaseClient.auth.signOut();
+                window.location.href = 'auth.html'; 
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
