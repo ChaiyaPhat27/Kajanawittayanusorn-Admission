@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - ตั้งค่าระบบรับสมัคร</title>
+    <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Anuphan', sans-serif; }
+        body { background: #f4f7f9; color: #2c3e50; padding: 30px; display: flex; justify-content: center;}
+        .admin-card { background: white; width: 100%; max-width: 800px; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); border-top: 5px solid #e74c3c;}
+        h2 { margin-top: 0; color: #e74c3c; border-bottom: 2px solid #eee; padding-bottom: 15px;}
+        .setting-group { background: #fdfdfd; border: 1px solid #ced4da; padding: 20px; border-radius: 8px; margin-bottom: 20px;}
+        .setting-group h3 { margin-top: 0; color: #1f8ffd; font-size: 1.1rem;}
+        
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 0.9rem;}
+        input[type="datetime-local"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem;}
+        
+        /* สวิตช์ปิดเปิด */
+        .switch-container { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; padding: 15px; background: #fff3cd; border-radius: 8px; border: 1px solid #ffe69c;}
+        .switch { position: relative; display: inline-block; width: 60px; height: 34px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px;}
+        .slider:before { position: absolute; content: ""; height: 26px; width: 26px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%;}
+        input:checked + .slider { background-color: #27ae60; }
+        input:checked + .slider:before { transform: translateX(26px); }
+
+        .btn-save { background: #1f8ffd; color: white; border: none; padding: 12px 30px; font-size: 1.1rem; font-weight: 700; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s;}
+        .btn-save:hover { background: #0b5fa6; }
+    </style>
+</head>
+<body>
+
+    <div class="admin-card">
+        <h2><i class="fa-solid fa-gears"></i> ระบบจัดการเวลาและเปิด/ปิดเซิร์ฟเวอร์</h2>
+        
+        <div class="switch-container">
+            <label class="switch">
+                <input type="checkbox" id="master_switch">
+                <span class="slider"></span>
+            </label>
+            <div>
+                <b style="font-size:1.1rem;" id="status_text">ระบบกำลังเปิดรับสมัคร</b>
+                <p style="margin:0; font-size:0.85rem; color:#666;">(หากปิดสวิตช์นี้ นักเรียนจะไม่สามารถล็อกอินเข้าสู่ระบบได้เลย)</p>
+            </div>
+        </div>
+
+        <div class="setting-group">
+            <h3>รอบที่ 1: ห้องเรียนพิเศษ (สอบ 7 มี.ค.)</h3>
+            <div class="grid-2">
+                <div><label>เวลาเปิดรับสมัคร:</label><input type="datetime-local" id="r1_start"></div>
+                <div><label>เวลาปิดรับสมัคร:</label><input type="datetime-local" id="r1_end"></div>
+            </div>
+        </div>
+
+        <div class="setting-group">
+            <h3>รอบที่ 2: โควตานักเรียนเดิม (ประเมิน 15 มี.ค.)</h3>
+            <div class="grid-2">
+                <div><label>เวลาเปิดรับสมัคร:</label><input type="datetime-local" id="r2_start"></div>
+                <div><label>เวลาปิดรับสมัคร:</label><input type="datetime-local" id="r2_end"></div>
+            </div>
+        </div>
+
+        <div class="setting-group">
+            <h3>รอบที่ 3: รอบปกติ / พิเศษ (สอบ 21 มี.ค.)</h3>
+            <div class="grid-2">
+                <div><label>เวลาเปิดรับสมัคร:</label><input type="datetime-local" id="r3_start"></div>
+                <div><label>เวลาปิดรับสมัคร:</label><input type="datetime-local" id="r3_end"></div>
+            </div>
+        </div>
+
+        <button class="btn-save" id="btnSave" onclick="saveSettings()"><i class="fa-solid fa-floppy-disk"></i> บันทึกการตั้งค่าระบบ</button>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://pehcsvahuounbxgqxbrt.supabase.co'; 
+        const SUPABASE_KEY = 'sb_publishable_at6z6lMA5mhi7XpdGPjglQ_18mLDuPZ';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        const switchEl = document.getElementById('master_switch');
+        const statusText = document.getElementById('status_text');
+
+        switchEl.addEventListener('change', function() {
+            if(this.checked) { statusText.innerText = "สถานะ: เปิดรับสมัคร"; statusText.style.color = "#27ae60"; } 
+            else { statusText.innerText = "สถานะ: ปิดระบบชั่วคราว"; statusText.style.color = "#e74c3c"; }
+        });
+
+        // ดึงข้อมูลเก่ามาแสดง
+        async function loadSettings() {
+            const { data, error } = await supabaseClient.from('system_settings').select('*').eq('id', 1).single();
+            if(data) {
+                switchEl.checked = data.is_system_open;
+                switchEl.dispatchEvent(new Event('change')); // อัปเดตข้อความ
+                
+                // แปลงเวลาจาก DB ให้เข้ากับช่อง datetime-local
+                if(data.r1_start) document.getElementById('r1_start').value = data.r1_start.slice(0, 16);
+                if(data.r1_end) document.getElementById('r1_end').value = data.r1_end.slice(0, 16);
+                if(data.r2_start) document.getElementById('r2_start').value = data.r2_start.slice(0, 16);
+                if(data.r2_end) document.getElementById('r2_end').value = data.r2_end.slice(0, 16);
+                if(data.r3_start) document.getElementById('r3_start').value = data.r3_start.slice(0, 16);
+                if(data.r3_end) document.getElementById('r3_end').value = data.r3_end.slice(0, 16);
+            }
+        }
+
+        // เซฟข้อมูลลง DB
+        async function saveSettings() {
+            const btn = document.getElementById('btnSave');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+            
+            const payload = {
+                id: 1,
+                is_system_open: switchEl.checked,
+                r1_start: document.getElementById('r1_start').value || null,
+                r1_end: document.getElementById('r1_end').value || null,
+                r2_start: document.getElementById('r2_start').value || null,
+                r2_end: document.getElementById('r2_end').value || null,
+                r3_start: document.getElementById('r3_start').value || null,
+                r3_end: document.getElementById('r3_end').value || null,
+            };
+
+            const { error } = await supabaseClient.from('system_settings').upsert([payload]);
+            if(error) alert("บันทึกไม่สำเร็จ: " + error.message);
+            else alert("✅ บันทึกการตั้งค่าระบบเรียบร้อยแล้ว!");
+            
+            btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> บันทึกการตั้งค่าระบบ';
+        }
+
+        loadSettings();
+    </script>
+</body>
+</html>
